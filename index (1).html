@@ -1,0 +1,139 @@
+<!doctype html><html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>PSKREMAP</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;padding:env(safe-area-inset-top) 0 80px;color:#f4f4f6;font-family:system-ui,sans-serif;background:#111 repeating-conic-gradient(#202126 0 25%,#0c0c0e 0 50%) 0 0/8px 8px}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px;border-bottom:3px solid #e10600;background:#000c}
+b.logo{font:italic 900 26px system-ui;letter-spacing:1px}
+button{background:#e10600;color:#fff;border:0;border-radius:4px;padding:12px 14px;font-size:16px}
+button.g{background:#393b42}
+section{display:none;padding:12px}section.on{display:block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.c,table,.box{background:#050507e8;border:1px solid #464852}
+.c{padding:10px}.c span{color:#afb2bc;font-size:13px}.c div{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums}
+.big{grid-column:1/-1;text-align:center}.big div{font-size:76px}
+#bar{height:12px;background:#e10600;width:0}
+table{width:100%;border-collapse:collapse;font-size:13px;text-align:center}td,th{border:1px solid #333;padding:7px 2px}
+.box{padding:18px;margin:10px 0;text-align:center}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#000;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;padding:16px 0;font-size:14px}nav button.on{background:#e10600}
+p{color:#afb2bc;font-size:13px}
+#gv{width:100%;display:block;background:#08080acc;font:italic 900 22px system-ui;fill:#fff;text-anchor:middle}
+.y{fill:#ffe100}
+@media(orientation:landscape){body.full header,body.full #bar2{display:none}body.full{padding-bottom:50px}body.full #gv{height:calc(100vh - 60px)}body.full nav button{padding:8px 0}}
+</style></head><body>
+<header><b class="logo">PSKREMAP</b><span id="st">ยังไม่เชื่อมต่อ</span><button id="con">เชื่อมต่อ</button></header>
+<div id="bar2" style="padding:8px 12px;background:#000c">รุ่นรถ <select id="bike" style="font-size:16px;padding:6px;background:#111;color:#fff"></select> <span id="note" style="color:#fc0;font-size:12px"></span></div>
+<section class="on"><div class="grid"><div class="c big"><span>RPM</span><div data-k="rpm">N/A</div><p id="bar"></p></div></div><div class="grid" id="dash"></div></section>
+<section style="padding:0"><svg id="gv" viewBox="0 0 900 430"></svg><p style="padding:0 12px">หมุนมือถือแนวนอนเพื่อดูเต็มจอ ค่า N/A คือค่าที่บอร์ดยังไม่ได้อ่านจาก ECU <button class="g" id="rtop">ล้าง Top speed</button></p><table id="data"></table></section>
+<section><button id="rec">เริ่มบันทึก</button> <button class="g" id="mode">แสดง O2 (V)</button> <button class="g" id="csv">คัดลอก CSV</button> <button class="g" id="clr">ล้าง</button>
+<p>แถว = TPS %, คอลัมน์ = RPM (หัวตารางด้านบน) ค่า AFR เป็นค่าประมาณจากเซนเซอร์ O2 เดิม ใช้ดูแนวโน้มหนา/บางเท่านั้น จูนจริงต้องใช้ wideband</p><div style="overflow-x:auto"><table id="log" style="min-width:560px;font-size:11px"></table></div></section>
+<section><button id="read">อ่านโค้ด</button> <button id="erase">ลบโค้ด</button> <button class="g" disabled>รีเซ็ต ECM</button>
+<div class="box" id="dtc">กดอ่านโค้ด</div><p>เปิดกุญแจ ดับเครื่อง ก่อนอ่านหรือลบ ปุ่มรีเซ็ต ECM ยังปิดไว้ เพราะยังไม่มีคำสั่งที่ยืนยันแล้ว</p></section>
+<section><div class="c big"><span>km/h</span><div id="spd">0</div></div><div class="box" id="drag">กดเตรียมจับเวลา</div><button id="arm">เตรียมจับเวลา</button>
+<table id="times"></table><p id="gps">GPS ของโทรศัพท์คลาดเคลื่อนได้ราว 0.5–1 วินาที ระยะ 20/40/60 ft เป็นค่าประมาณหยาบ ใช้เทียบเวลาจริงไม่ได้ ทดสอบในสนามหรือพื้นที่ปิดเท่านั้น และติดมือถือให้แน่น</p></section>
+<nav></nav>
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const U='6e40000',T='-b5a3-f393-e0a9-e50e24dcca9e';
+['แดช','Data','Log','DTC','ความเร็ว'].forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.className=i?'':'on';
+b.onclick=()=>{$$('section').forEach((s,j)=>s.classList.toggle('on',i==j));$$('nav button').forEach(x=>x.classList.toggle('on',x==b));document.body.classList.toggle('full',i==1)};$('nav').append(b)});
+const F={rpm:['RPM','',3],tps:['TPS','%',4],tpsv:['TPS','V',5],ect:['ความร้อน','°C',6],bat:['แบต','V',7],inj:['หัวฉีด','ms',8],ign:['องศาไฟ','°',9],o2:['O2','V',10]};
+$('#dash').innerHTML=['tps','ect','bat','inj','ign','o2'].map(k=>`<div class="c"><span>${F[k][0]} ${F[k][1]}</span><div data-k="${k}">N/A</div></div>`).join('');
+$('#data').innerHTML=Object.entries(F).map(([k,f])=>`<tr><th>${f[0]} ${f[1]}</th><td data-k="${k}">N/A</td></tr>`).join('');
+
+const TX=(x,y,t,z,a='')=>`<text x="${x}" y="${y}" font-size="${z}" ${a}>${t}</text>`;
+const PT=(r,d)=>[420+r*Math.cos(d*Math.PI/180),215+r*Math.sin(d*Math.PI/180)];
+const arc=(id,x,c)=>`<path id="${id}" d="${x}" fill="none" stroke="${c}" stroke-width="18" pathLength="100"/>`;
+let g='<circle cx="420" cy="215" r="200" fill="#101014" stroke="#e10600" stroke-width="5"/>';
+for(let i=0;i<=15;i++){const d=145+i*250/15,[a,b]=PT(195,d),[c,e]=PT(175,d),[x,y]=PT(153,d);g+=`<path d="M${a} ${b}L${c} ${e}" stroke="${i>10?'#e10600':'#fff'}" stroke-width="4"/>`+TX(x,y+8,i,22)}
+g+='<path id="ndl" d="M420 215h172" stroke="#e10600" stroke-width="7" transform="rotate(145 420 215)"/><circle cx="420" cy="215" r="105" fill="#000"/>'+TX(420,145,'PSKREMAP',24,'fill="#e10600"')+TX(420,205,'0',64,'id="gspd"')+TX(420,228,'km/h',18)+TX(420,268,'N/A',34,'data-k="rpm"')+TX(420,288,'RPM',16)+TX(420,335,'',22,'id="clk"')+TX(420,360,'',18,'id="day"');
+for(const[id,x]of[['atps','M60 190Q70 70 190 30'],['aect','M650 30Q760 80 770 190']])g+=arc(id+'bg',x,'#333')+arc(id,x,'#e10600');
+g+=TX(150,120,'N/A',38,'data-k="tps"')+TX(150,170,'TPS %',24,'class="y"')+TX(680,120,'N/A',38,'data-k="ect"')+TX(680,155,'ECT °C',20,'class="y"');
+g+='<circle cx="125" cy="315" r="85" fill="#000" stroke="#fff" stroke-width="10"/>'+TX(125,300,'AFR ≈',28,'class="y"')+TX(125,345,'N/A',36,'id="gafr"');
+g+=TX(690,240,'TOPSPEED',18,'class="y"')+TX(690,275,'0',34,'id="top"')+TX(680,340,'MAP',24,'class="y"')+TX(680,375,'N/A',32)+TX(680,398,'kPa',16);
+[['INJ ms','inj'],['IGN deg','ign'],['BAT V','bat'],['ISC'],['BARO'],['IAT'],['TRIM']].forEach(([n,k],i)=>g+=TX(840,28+i*60,n,18,'class="y"')+TX(840,54+i*60,'N/A',26,k?`data-k="${k}"`:''));
+$('#gv').innerHTML=g;
+setInterval(()=>{const n=new Date();$('#clk').textContent=n.toTimeString().slice(0,5);$('#day').textContent=n.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'})},1000);
+let rx,last=0;
+async function connect(){try{
+ const dev=await navigator.bluetooth.requestDevice({filters:[{services:[U+'1'+T]}]});
+ dev.addEventListener('gattserverdisconnected',()=>{$('#st').textContent='หลุดการเชื่อมต่อ'});
+ const s=await(await dev.gatt.connect()).getPrimaryService(U+'1'+T);
+ rx=await s.getCharacteristic(U+'2'+T);
+ const tx=await s.getCharacteristic(U+'3'+T);
+ tx.addEventListener('characteristicvaluechanged',e=>parse(new TextDecoder().decode(e.target.value)));
+ await tx.startNotifications();$('#st').textContent='เชื่อมแล้ว';
+}catch(e){$('#st').textContent=navigator.bluetooth?'เชื่อมไม่สำเร็จ':'เปิดด้วย Bluefy'}}
+$('#con').onclick=connect;
+function show(v){$$('[data-k]').forEach(el=>el.textContent=v?v[el.dataset.k]??'N/A':'N/A');const set=(id,p)=>$(id).style.strokeDasharray=Math.max(0,Math.min(p||0,100))+' 100';
+set('#atps',+v?.tps);set('#aect',(v?.ect-40)/.8);
+$('#ndl').setAttribute('transform',`rotate(${145+Math.min((v?.rpm||0)/60,250)} 420 215)`);
+$('#gafr').textContent=v?.o2!=null?afr(+v.o2).toFixed(1):'N/A';$('#bar').style.width=v?.rpm?Math.min(v.rpm/100,100)+'%':0}
+function parse(t){const a=t.split(',');
+ if(a[0]=='M'){const i=+a[1];if(i!=bike.selectedIndex){bike.selectedIndex=i;rec=false;$('#rec').textContent='เริ่มบันทึก';loadBike();draw()}return}
+ if(a[0]=='C')return dtc(+a[1],+a[2],a.slice(3));
+ last=Date.now();const [,link,mv,av]=a.map(Number),v={};
+ for(const k in F)if(k=='o2'?av:mv)v[k]=a[F[k][2]+1];
+ $('#st').textContent=mv?'ECU LINK':link?'รอข้อมูล':'ไม่พบ ECU';show(v);
+ if(rec&&mv&&av&&+v.rpm>0)add(+v.rpm,+v.tps,+v.o2)}
+setInterval(()=>{if(Date.now()-last>1500)show()},500);
+
+const NAME={'1-1':'MAP Sensor แรงดันผิดปกติ','7-1':'ECT อุณหภูมิเครื่องผิดปกติ','8-1':'TPS ลิ้นเร่งผิดปกติ','9-1':'IAT อุณหภูมิไอดีผิดปกติ','12-1':'หัวฉีด วงจรขัดข้อง','21-1':'O2 Sensor ขัดข้อง'};
+function dtc(op,r,codes){const el=$('#dtc');
+ if(!r)return;
+ let m={1:'กำลังทำงาน…',3:'สื่อสารกับ ECU ไม่สำเร็จ',4:'ดับเครื่องก่อน',5:'ไม่ทราบรอบเครื่อง เปิดกุญแจแล้วรอ ECU LINK'}[r];
+ if(r==2)m=op==2?'ลบโค้ดแล้ว ไม่มีDTC':codes.length?codes.map(c=>c.replace('-','–')+'  '+(NAME[c]||'ไม่รู้จักโค้ด')).join('\n'):'ไม่มีDTC';
+ el.style.whiteSpace='pre-line';el.textContent=m}
+const cmd=c=>rx?rx.writeValue(new TextEncoder().encode(c)).catch(()=>$('#dtc').textContent='ส่งคำสั่งไม่สำเร็จ'):$('#dtc').textContent='เชื่อมบลูทูธก่อน';
+$('#read').onclick=()=>cmd('R');
+$('#erase').onclick=()=>{if(confirm('ลบโค้ดทั้งหมด?'))cmd('C')};
+
+const RPM=[0,1500,3000,4500,6000,7500,9000,10500,12000,13500,15000],TPS=[0,5,10,20,30,45,60,80,100];
+let log={},rec=false,o2mode=false,key='psk2';
+const BIKES=['Wave 110i/125i','PCX','LEAD','Scoopy','Giorno+'],bike=$('#bike');
+bike.innerHTML=BIKES.map(n=>`<option>${n}</option>`).join('');
+try{bike.value=localStorage.pskBike||BIKES[0]}catch(e){}
+function loadBike(){const i=bike.selectedIndex;key=i?'psk2_'+bike.value:'psk2';log={};
+ try{log=JSON.parse(localStorage[key]||'{}');localStorage.pskBike=bike.value}catch(e){}
+ $('#note').textContent=i?'รถออโต้: ยังไม่ได้ยืนยันค่ากับรถจริง':''}
+loadBike();
+bike.onchange=()=>{rec=false;$('#rec').textContent='เริ่มบันทึก';loadBike();draw();if(rx)rx.writeValue(new TextEncoder().encode('B'+bike.selectedIndex)).catch(()=>{})};
+const near=(a,x)=>a.reduce((p,c,i)=>Math.abs(c-x)<Math.abs(a[p]-x)?i:p,0);
+function afr(v){const P=[[.1,15.5],[.3,14.9],[.45,14.7],[.6,14.5],[.8,13.8],[.9,13]];
+ if(v<=.1)return 15.5;for(let i=1;i<P.length;i++)if(v<=P[i][0]){const[a,b]=P[i-1],[c,d]=P[i];return b+(d-b)*(v-a)/(c-a)}return 13}
+const cell=(t,r)=>{const c=log[t+'_'+r];return c?(o2mode?(c[0]/c[1]).toFixed(2):afr(c[0]/c[1]).toFixed(1)):''};
+const rows=()=>TPS.map((t,i)=>[t,i]).reverse();
+function draw(){$('#log').innerHTML='<tr><th>TPS/RPM</th>'+RPM.map(r=>`<th>${r}</th>`).join('')+'</tr>'+rows().map(([t,i])=>`<tr><th>${t}</th>`+RPM.map((_,j)=>`<td>${cell(i,j)}</td>`).join('')+'</tr>').join('')}
+function add(r,t,v){const k=near(TPS,t)+'_'+near(RPM,r),c=log[k]||[0,0];log[k]=[c[0]+v,c[1]+1]}
+setInterval(()=>{if(rec){draw();try{localStorage[key]=JSON.stringify(log)}catch(e){}}},500);
+$('#rec').onclick=e=>{rec=!rec;e.target.textContent=rec?'หยุดบันทึก':'เริ่มบันทึก'};
+$('#mode').onclick=e=>{o2mode=!o2mode;e.target.textContent=o2mode?'แสดง AFR':'แสดง O2 (V)';draw()};
+$('#clr').onclick=()=>{if(confirm('ล้างตาราง?')){log={};try{delete localStorage[key]}catch(e){}draw()}};
+$('#csv').onclick=()=>navigator.clipboard.writeText(['TPS/RPM,'+RPM,...rows().map(([t,i])=>t+','+RPM.map((_,j)=>cell(i,j)))].join('\n'));
+draw();
+
+const D=[6.096,12.192,18.288,201,401,1000],DN=['20 ft','40 ft','60 ft','201 m','401 m','1000 m'];
+let state=0,prev,p1,t0,dist,watch,res=[],vmax=0;
+try{vmax=+localStorage.pskTop||0}catch(e){}
+const showTop=()=>$('#top').textContent=Math.round(vmax);showTop();
+$('#rtop').onclick=()=>{if(confirm('ล้าง Top speed?')){vmax=0;showTop();try{delete localStorage.pskTop}catch(e){}}};
+const times=r=>$('#times').innerHTML=DN.map((d,i)=>`<tr><th>${d}</th><td>${r[i]||'-'}</td></tr>`).join('');times([]);
+function seg(ta,va,tb,vb){const dt=tb-ta;if(dt<=0)return;const nd=dist+(va+vb)/2*dt,acc=(vb-va)/dt;
+ D.forEach((d,i)=>{if(!res[i]&&nd>=d){const need=d-dist,q=Math.sqrt(Math.max(va*va+2*acc*need,0)),tau=2*need/(va+q);
+  res[i]=(i<3?'≈':'')+(ta+tau-t0).toFixed(2)+' วิ / '+Math.round(q*3.6)+' km/h'}});dist=nd}
+function fix(p){const c=p.coords,t=p.timestamp/1000,v=Math.max(c.speed||0,0),msg=x=>$('#drag').textContent=x;
+ $('#spd').textContent=$('#gspd').textContent=Math.round(v*3.6);
+ if(c.accuracy<=20&&v*3.6>vmax){vmax=v*3.6;showTop();try{localStorage.pskTop=vmax}catch(e){}}
+ if(state&&c.accuracy>20){msg('สัญญาณ GPS อ่อน');if(state==1)return}
+ if(state==1){if(v<.5){prev={t,v:0};msg('พร้อม ออกตัวได้')}else if(prev&&v>1){state=2;p1={t,v};msg('จับเวลา…')}else msg('หยุดรถให้นิ่ง')}
+ else if(state==2){const last=p1||prev;if(t<=last.t)return;
+  if(t-last.t>3){state=0;return msg('GPS ขาดช่วง กดเตรียมใหม่')}
+  if(p1){t0=prev.t;if(v>p1.v)t0=Math.max(t0,p1.t-(t-p1.t)*p1.v/(v-p1.v));dist=0;seg(t0,0,p1.t,p1.v);prev=p1;p1=null}
+  seg(prev.t,prev.v,t,v);prev={t,v};times(res);msg(Math.round(dist)+' m');
+  if(res[D.length-1]||v<.5){state=0;msg('จบการจับเวลา')}}}
+function gps(){if(watch==null)watch=navigator.geolocation.watchPosition(fix,e=>$('#drag').textContent='ใช้ GPS ไม่ได้: '+e.message,{enableHighAccuracy:true,maximumAge:0})}
+$('#arm').onclick=()=>{gps();state=1;prev=p1=null;res=[];times(res);$('#drag').textContent='รอ GPS…';navigator.wakeLock?.request('screen').catch(()=>{})};
+$$('nav button')[4].addEventListener('click',gps);
+gps();
+</script></body></html>
